@@ -749,8 +749,8 @@ function Library:Toggle(state)
     self.Toggled = state
     if state then
         win.Visible = true
-        self._winScale.Scale = 0.96
-        tween(self._winScale, 0.2, { Scale = 1 })
+        self._winScale.Scale = (self.uiScale or 1) * 0.96
+        tween(self._winScale, 0.2, { Scale = self.uiScale or 1 })
         scramble(self._titleBar, self._prompt, 0.35)
     else
         win.Visible = false
@@ -760,7 +760,7 @@ function Library:CreateWindow(cfg)
     cfg = cfg or {}
     local W, H = 640, 460
     local win = make("Frame", {
-        Size = UDim2.fromOffset(W, H), Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
+        Size = UDim2.fromOffset(W, H), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5),
         BackgroundColor3 = BG, BorderSizePixel = 0, Visible = false,
     }, ScreenGui)
     make("UICorner", { CornerRadius = UDim.new(0, 6) }, win)
@@ -780,7 +780,7 @@ function Library:CreateWindow(cfg)
     local dashes = string.rep("-", math.floor((W - 24) / CW))
     text({ Position = UDim2.fromOffset(12, 22), Size = UDim2.new(1, -24, 0, 12), Text = dashes, TextColor3 = DARK }, win)
     text({ Position = UDim2.fromOffset(12, H - 32), Size = UDim2.new(1, -24, 0, 12), Text = dashes, TextColor3 = DARK }, win)
-    text({ Position = UDim2.fromOffset(12, H - 22), Size = UDim2.new(1, -24, 0, 16), Text = lower(cfg.Footer or ""), TextColor3 = MUTED }, win)
+    text({ Position = UDim2.fromOffset(12 + CW * 19, H - 22), Size = UDim2.new(1, -24 - CW * 19, 0, 16), Text = lower(cfg.Footer or ""), TextColor3 = MUTED }, win)
     local clockLabel = text({
         Position = UDim2.fromOffset(12, H - 22), Size = UDim2.new(1, -24, 0, 16), Text = "",
         TextColor3 = DARK, TextXAlignment = Enum.TextXAlignment.Right,
@@ -794,6 +794,47 @@ function Library:CreateWindow(cfg)
     make("Frame", { Position = UDim2.fromOffset(136, 40), Size = UDim2.new(0, 1, 1, -80), BackgroundColor3 = DARK, BorderSizePixel = 0 }, win)
     local content = make("Frame", { Position = UDim2.fromOffset(146, 36), Size = UDim2.new(1, -158, 1, -72), BackgroundTransparency = 1 }, win)
     self._win, self._winScale, self._titleBar, self._prompt = win, winScale, titleBar, prompt
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+    self.uiScale = math.clamp(math.floor(math.min(vp.X / 1920, vp.Y / 1080, vp.X / (W + 80), vp.Y / (H + 80)) * 20) / 20, 0.5, 1.5)
+    winScale.Scale = self.uiScale
+    local sizeBar = button({ Position = UDim2.fromOffset(12, H - 22), Size = UDim2.fromOffset(CW * 12, 16), Text = "", TextColor3 = DARK }, win)
+    local sizeLbl = text({ Position = UDim2.fromOffset(12 + CW * 13, H - 22), Size = UDim2.fromOffset(CW * 5, 16), Text = "", TextColor3 = DARK }, win)
+    local function drawSize(s)
+        local f = math.floor((s - 0.5) * 10 + 0.5)
+        sizeBar.Text = "[" .. string.rep("=", f) .. string.rep("-", 10 - f) .. "]"
+        sizeLbl.Text = math.floor(s * 100 + 0.5) .. "%"
+    end
+    drawSize(self.uiScale)
+    local sizing, pending = false, nil
+    local function sizeAt(x)
+        local aw = sizeBar.AbsoluteSize.X
+        local p = math.clamp((x - sizeBar.AbsolutePosition.X - aw / 12) / (aw * 10 / 12), 0, 1)
+        pending = math.floor((0.5 + p) * 20 + 0.5) / 20
+        drawSize(pending)
+    end
+    track(sizeBar.MouseEnter:Connect(function() sizeBar.TextColor3 = INK end))
+    track(sizeBar.MouseLeave:Connect(function() sizeBar.TextColor3 = DARK end))
+    track(sizeBar.InputBegan:Connect(function(input)
+        if isPress(input.UserInputType) then
+            sizing = true
+            sizeAt(input.Position.X)
+        end
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if sizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            sizeAt(input.Position.X)
+        end
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if sizing and isPress(input.UserInputType) then
+            sizing = false
+            if pending then
+                self.uiScale = pending
+                tween(winScale, 0.2, { Scale = pending })
+            end
+        end
+    end))
     local dragging, dragStart, startPos = false, nil, nil
     track(titleBar.InputBegan:Connect(function(input)
         if isPress(input.UserInputType) then
