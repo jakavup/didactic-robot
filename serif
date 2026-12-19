@@ -1482,3 +1482,4 @@ end
 function Library:SafeCallback(fn, ...) safeCall(fn, ...) end
 
 return Library
+
